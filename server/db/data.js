@@ -5,6 +5,7 @@
 import { extraRemedies, extraLinks } from './remedies-300.js';
 import { extraRemedies2, extraLinks2 } from './remedies-500.js';
 import { foodRubrics, foodLinks } from './foods.js';
+import { expansionRubrics, expansionLinks } from './rubrics-expansion.js';
 
 export const remedies = [
   { name: 'Aconite', source: 'Aconitum napellus', keynotes: 'হঠাৎ তীব্র শুরু, জ্বরের আগে কাঁপুনি, শুষ্ক ত্বক, ঠান্ডা শুষ্ক বাতাসে বাড়ে। মন: মৃত্যুভয়, ভিড়ে আতঙ্ক, ভবিষ্যৎ নিয়ে ভয়, কেউ কাছে এলে অস্বস্তি', clinical: 'জ্বর, সর্দি-কাশি, ক্রুপ, ভয়-উদ্বেগ, শ্বাসকষ্ট', better: 'খোলা বাতাস, ঠান্ডা, শান্ত থাকলে', worse: 'শুষ্ক ঠান্ডা বাতাস, রাতে, ভিড়-গরমে' },
@@ -195,7 +196,7 @@ export const remedies = [
 ];
 
 // প্রতিটি রুব্রিক: { section, text }
-export const rubrics = [
+const baseRubrics = [
   // MIND
   { section: 'Mind', text: 'Anxiety (উদ্বেগ)' },
   { section: 'Mind', text: 'Fear of death (মৃত্যুভয়)' },
@@ -594,7 +595,7 @@ export const rubrics = [
   { section: 'Back', text: 'Spine, pain tenderness (মেরুদণ্ডে ব্যথা-স্পর্শকাতরতা)' },
   { section: 'Extremities', text: 'Joint pain, worse cold damp (ঠান্ডা-ভেজায় গাঁটব্যথা বাড়ে)' },
   { section: 'Extremities', text: 'Pain, tearing drawing (ছিঁড়ে যাওয়া-টানা ব্যথা)' },
-  { section: 'Extremities', text: 'Feet, burning soles (পায়ের তেলা জ্বালা)' },
+  { section: 'Extremities', text: 'Feet, burning soles (পায়ের তলা জ্বালা)' },
   { section: 'Extremities', text: 'Legs, swelling oedema (পা ফোলা)' },
   { section: 'Extremities', text: 'Knees, pain (হাঁটুতে ব্যথা)' },
   { section: 'Extremities', text: 'Joint pain, worse rest (বিশ্রামে গাঁটব্যথা বাড়ে)' },
@@ -800,7 +801,7 @@ export const rubrics = [
   { section: 'Clinical', text: 'Swollen glands (গ্রন্থি ফোলা)' },
   { section: 'Clinical', text: 'Anxiety (উদ্বেগ)' },
   { section: 'Clinical', text: 'Insomnia (অনিদ্রা)' },
-  { section: 'Clinical', text: 'Depression (বিষণ্নতা)' },
+  { section: 'Clinical', text: 'Depression (বিষণ্ণতা)' },
   { section: 'Clinical', text: 'Grief ailments (শোক-পরবর্তী অসুখ)' },
   { section: 'Clinical', text: 'Hysteria (হিস্টেরিয়া)' },
   { section: 'Clinical', text: 'Psychosis (মানসিক বিকার)' },
@@ -972,7 +973,7 @@ export const rubrics = [
 ];
 
 // লিংক: rubric (section > text), remedy name, grade (১-৩)
-export const links = [
+const baseLinks = [
   // MIND
   ['Mind > Anxiety', 'Aconite', 3], ['Mind > Anxiety', 'Arsenicum album', 3],
   ['Mind > Anxiety', 'Argentum nitricum', 3], ['Mind > Anxiety', 'Phosphorus', 3],
@@ -3423,3 +3424,35 @@ export const links = [
   ...extraLinks,
   ...extraLinks2,
 ];
+
+// কেন্ট-অনুসারী রুব্রিক-বিস্তার — একই section + ইংরেজি টেক্সট থাকলে পুরোনোটি রাখা হয়
+const rubricKey = (section, text) =>
+  `${section} > ${String(text).replace(/\s*\([^)]*\)\s*$/, '').trim()}`
+    .replace(/\s+/g, '')
+    .toLowerCase();
+const linkKey = (key) => String(key).replace(/\s+/g, '').toLowerCase();
+
+const knownRubricKeys = new Set(baseRubrics.map((r) => rubricKey(r.section, r.text)));
+const addedRubrics = [];
+for (const r of expansionRubrics) {
+  const key = rubricKey(r.section, r.text);
+  if (knownRubricKeys.has(key)) continue;
+  knownRubricKeys.add(key);
+  addedRubrics.push(r);
+}
+const addedKeys = new Set(addedRubrics.map((r) => rubricKey(r.section, r.text)));
+
+const seenLinks = new Set(
+  baseLinks.map(([key, name]) => `${linkKey(key)}|${String(name).toLowerCase()}`)
+);
+const expandedLinks = expansionLinks.filter(([key, name, grade]) => {
+  const k = linkKey(key);
+  if (!addedKeys.has(k) || ![1, 2, 3].includes(grade)) return false;
+  const id = `${k}|${String(name).toLowerCase()}`;
+  if (seenLinks.has(id)) return false;
+  seenLinks.add(id);
+  return true;
+});
+
+export const rubrics = [...baseRubrics, ...addedRubrics];
+export const links = [...baseLinks, ...expandedLinks];
