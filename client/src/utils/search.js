@@ -388,13 +388,20 @@ export function searchRemedies(remedies, query) {
 
   const full = scored.filter((s) => s.missing === 0);
   const partial = full.length === 0 && scored.length > 0;
-  const items = (partial ? scored : full).sort(
-    (a, b) =>
-      b.coverage - a.coverage ||
-      b.score - a.score ||
-      a.missing - b.missing ||
-      a.remedy.name.localeCompare(b.remedy.name)
-  );
+  const items = (partial ? scored : full)
+    .sort(
+      (a, b) =>
+        b.coverage - a.coverage ||
+        b.score - a.score ||
+        a.missing - b.missing ||
+        a.remedy.name.localeCompare(b.remedy.name)
+    )
+    .map((s) => ({
+      ...s,
+      matchedWords: [...s.matchedWords],
+      fieldLabel: FIELD_LABELS[s.primaryField] || '',
+      snippet: makeSnippet(s.remedy, s.primaryField, s.matchedWords),
+    }));
 
   return { items, partial, tokens };
 }
@@ -451,11 +458,12 @@ export function warmSearchIndexes(rubrics, remedies) {
 // মিলে যাওয়া শব্দগুলো কোথায় কোথায় আছে — হাইলাইট করার জন্য ভাগ করে দেয়
 export function highlightSegments(text, words = []) {
   const source = String(text ?? '');
-  if (!words.length) return [{ text: source, hit: false }];
+  const list = Array.isArray(words) ? words : [...(words || [])];
+  if (!list.length) return [{ text: source, hit: false }];
 
   const hay = source.toLowerCase();
   const ranges = [];
-  for (const word of words) {
+  for (const word of list) {
     const needle = String(word).toLowerCase();
     if (!needle) continue;
     let from = 0;

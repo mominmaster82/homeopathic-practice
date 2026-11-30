@@ -3,7 +3,7 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import { api } from '../services/api.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { suggestRubricsForRemedy } from '../utils/linkSuggest.js';
-import { searchRemedies } from '../utils/search.js';
+import { searchRemedies, searchRubrics, highlightSegments } from '../utils/search.js';
 import RichTextField, { RichTextView } from '../components/RichText.jsx';
 
 // গ্রেড দেখানোর জন্য তিনটি বিন্দু (● ● ●)
@@ -17,6 +17,17 @@ function GradeDots({ grade }) {
         />
       ))}
     </span>
+  );
+}
+
+// মিলে যাওয়া শব্দগুলো রঙিন করে দেখাই
+function HighlightedText({ text, words }) {
+  return highlightSegments(text, words).map((part, i) =>
+    part.hit ? (
+      <mark key={i} className="rounded bg-amber-100 px-0.5 text-amber-900">{part.text}</mark>
+    ) : (
+      <span key={i}>{part.text}</span>
+    )
   );
 }
 
@@ -106,6 +117,7 @@ export default function MateriaMedica() {
   const { isAdmin } = useAuth();
   const [remedies, setRemedies] = useState([]);
   const [query, setQuery] = useState('');
+  const [profileQuery, setProfileQuery] = useState('');
   const [letter, setLetter] = useState('সব');
   const [customOnly, setCustomOnly] = useState(
     () => localStorage.getItem('materia-custom-only') === '1'
@@ -167,11 +179,11 @@ export default function MateriaMedica() {
     return searchRemedies(pool, query);
   }, [remedies, query, customOnly]);
 
-  const filtered = useMemo(
+  const filteredItems = useMemo(
     () =>
-      remedySearch.items
-        .map(({ remedy }) => remedy)
-        .filter((r) => letter === 'সব' || (r.name || '')[0]?.toUpperCase() === letter),
+      remedySearch.items.filter(
+        ({ remedy }) => letter === 'সব' || (remedy.name || '')[0]?.toUpperCase() === letter
+      ),
     [remedySearch, letter]
   );
 
@@ -181,16 +193,27 @@ export default function MateriaMedica() {
     if (next) setLetter('সব');
   };
 
+  // নির্বাচিত ওষুধের রুব্রিক — প্রয়োজনে ভেতরেই খোঁজা যায়
+  const profileMatches = useMemo(() => {
+    if (!profile) return [];
+    if (!profileQuery.trim()) return { rows: profile, wordsById: null };
+    const res = searchRubrics(profile, profileQuery);
+    return {
+      rows: res.items.map((i) => i.rubric),
+      wordsById: new Map(res.items.map((i) => [i.rubric.id, i.matchedWords])),
+    };
+  }, [profile, profileQuery]);
+
   // ওষুধের রুব্রিকগুলো সেকশন অনুযায়ী গোছানো
   const grouped = useMemo(() => {
     if (!profile) return [];
     const map = new Map();
-    for (const row of profile) {
+    for (const row of profileMatches.rows || []) {
       if (!map.has(row.section)) map.set(row.section, []);
       map.get(row.section).push(row);
     }
     return [...map.entries()].sort((a, b) => a[0].localeCompare(b[0]));
-  }, [profile]);
+  }, [profile, profileMatches]);
 
   const openRemedy = async (r) => {
     setSelected(r);
@@ -199,6 +222,7 @@ export default function MateriaMedica() {
     setEditing(false);
     setShowLinkPicker(false);
     setSuggestions(null);
+    setProfileQuery('');
     setLoadingProfile(true);
     setProfile(null);
     try {
@@ -448,9 +472,9 @@ export default function MateriaMedica() {
       </div>
       {query.trim() && (
         <p className="text-xs text-slate-500">
-          {filtered.length === 0
+          {filteredItems.length === 0
             ? 'কোনো ওষুধ মেলেনি — বানান বদলে বা কম শব্দ লিখে দেখুন।'
-            : `${filtered.length}টি ওষুধ দেখানো হচ্ছে${remedySearch.partial ? ' (কাছাকাছি)' : ''}`}
+            : `${filteredItems.length}টি ওষুধ দেখানো হচ্ছে${remedySearch.partial ? ' (কাছাকাছি)' : ''}`}
         </p>
       )}
 
@@ -474,7 +498,7 @@ export default function MateriaMedica() {
       <div className="grid md:grid-cols-3 gap-4">
         {/* ওষুধের তালিকা */}
         <div className="md:col-span-1 card p-2 max-h-[32rem] overflow-auto">
-          {filtered.map((r) => (
+          {filteredItems.map(({ remedy: r, matchedWords, fieldLabel, snippet }) => (
             <button
               key={r.id}
               id={`remedy-${r.id}`}
@@ -484,7 +508,7 @@ export default function MateriaMedica() {
               }`}
             >
               <div className={`text-sm font-semibold ${selected?.id === r.id ? 'text-teal-700' : 'text-slate-800'}`}>
-                {r.name}
+                <HighlightedText text={r.name} words={matchedWords} />
                 {!!r.is_custom && (
                   <span className="badge ml-2 border-amber-200 bg-amber-50 text-amber-700 align-middle">
                     নিজের যোগ করা
@@ -492,9 +516,17 @@ export default function MateriaMedica() {
                 )}
               </div>
               <div className="text-xs text-slate-400 italic">{r.source}</div>
+              {query.trim() && snippet && fieldLabel && fieldLabel !== 'নাম' && (
+                <div className="mt-1 text-[11px] leading-snug text-slate-500">
+                  <span className="mr-1 rounded bg-slate-100 px-1 py-0.5 text-[10px] font-medium text-slate-500">
+                    {fieldLabel}
+                  </span>
+                  <HighlightedText text={snippet} words={matchedWords} />
+                </div>
+              )}
             </button>
           ))}
-          {filtered.length === 0 && (
+          {filteredItems.length === 0 && (
             <div className="py-8 text-center text-sm text-slate-400">
               {query.trim()
                 ? 'কোনো ওষুধ মেলেনি — বানান বদলে বা কম শব্দ লিখে দেখুন।'
@@ -626,6 +658,23 @@ export default function MateriaMedica() {
                   </div>
                 </div>
 
+                {profile && profile.length > 0 && (
+                  <div className="mb-3 flex flex-wrap items-center gap-2">
+                    <input
+                      className="input max-w-xs"
+                      value={profileQuery}
+                      onChange={(e) => setProfileQuery(e.target.value)}
+                      placeholder="🔍 এই ওষুধের রুব্রিক খুঁজুন…"
+                      aria-label="এই ওষুধের রুব্রিক খুঁজুন"
+                    />
+                    {profileQuery.trim() && (
+                      <span className="text-xs text-slate-500">
+                        {profileMatches.rows?.length || 0}টি রুব্রিক মিলেছে
+                      </span>
+                    )}
+                  </div>
+                )}
+
                 {isAdmin && showLinkPicker && (
                   <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 mb-3 grid sm:grid-cols-4 gap-2 items-end">
                     <div>
@@ -732,9 +781,11 @@ export default function MateriaMedica() {
 
                 {!loadingProfile && grouped.length === 0 && profile && (
                   <div className="py-8 text-center text-sm text-slate-400">
-                    {isAdmin
-                      ? 'এই ওষুধটির জন্য কোনো রুব্রিক লিংক নেই — "✨ প্রস্তাবিত রুব্রিক" দেখুন বা "＋ রুব্রিক যোগ" দিয়ে নিজে বেছে নিন।'
-                      : 'এই ওষুধটির জন্য এখনো কোনো রেপার্টরি রুব্রিক যুক্ত হয়নি।'}
+                    {profileQuery.trim()
+                      ? 'এই খোঁজে কোনো রুব্রিক মেলেনি — অন্য শব্দ লিখে দেখুন বা খোঁজ মুছে দিন।'
+                      : isAdmin
+                        ? 'এই ওষুধটির জন্য কোনো রুব্রিক লিংক নেই — "✨ প্রস্তাবিত রুব্রিক" দেখুন বা "＋ রুব্রিক যোগ" দিয়ে নিজে বেছে নিন।'
+                        : 'এই ওষুধটির জন্য এখনো কোনো রেপার্টরি রুব্রিক যুক্ত হয়নি।'}
                   </div>
                 )}
 
@@ -753,7 +804,12 @@ export default function MateriaMedica() {
                               className="flex-1 text-left flex items-center gap-2 text-sm text-slate-700 px-2 py-1.5 rounded hover:bg-teal-50 hover:text-teal-700"
                             >
                               <GradeDots grade={row.grade} />
-                              <span className="flex-1">{row.rubric_text}</span>
+                              <span className="flex-1">
+                                <HighlightedText
+                                  text={row.rubric_text}
+                                  words={profileMatches.wordsById?.get(row.id)}
+                                />
+                              </span>
                               <span className="text-slate-300 group-hover:text-teal-400">↗</span>
                             </button>
                             {isAdmin && (
