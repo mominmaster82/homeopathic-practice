@@ -145,7 +145,7 @@ function AppContent() {
                 <NavLink to="/repertory" className={navItem}>রেপার্টরি</NavLink>
                 <NavLink to="/materia" className={navItem}>ম্যাটেরিয়া মেডিকা</NavLink>
                 <NavLink to="/analysis" className={navItem}>বিশ্লেষণ</NavLink>
-                <NavLink to="/times-guide" className={navItem}>সময় নির্দেশিকা</NavLink>
+                <NavLink to="/times-guide" className={navItem}>ডকুমেন্ট</NavLink>
                 {isAdmin && (
                   <>
                     <NavLink to="/users" className={navItem}>ইউজার</NavLink>

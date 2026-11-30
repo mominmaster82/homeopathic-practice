@@ -304,8 +304,8 @@ export default function Documents() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h2 className="page-title">সময় নির্দেশিকা</h2>
-          <p className="page-sub">ডকুমেন্ট লাইব্রেরি — রেফারেন্স পড়ুন, ভেতরে খুঁজুন ও প্রিন্ট করুন।</p>
+          <h2 className="page-title">ডকুমেন্ট</h2>
+          <p className="page-sub">রেফারেন্স পড়ুন, ভেতরে খুঁজুন ও প্রিন্ট করুন।</p>
         </div>
         <span className="badge border-teal-200 bg-teal-50 text-teal-700">রেফারেন্স লাইব্রেরি</span>
       </div>
